@@ -1,5 +1,6 @@
 import { constrainedDtw } from "./dtw.js";
 import { constrainedDtwBanded } from "./dtw-banded.js";
+import { resolveDtwImplementation } from "./template-aligner.js";
 
 /**
  * Recompute line costs and boundary-review metadata for an existing template
@@ -14,7 +15,7 @@ export function recomputeTemplateDiagnostics(audioFrames, lineTemplates, segment
     featureStride === 1
       ? lineTemplates
       : lineTemplates.map((template) => template.filter((_, index) => index % featureStride === 0));
-  const implementation = options.dtwImplementation === "banded" ? constrainedDtwBanded : constrainedDtw;
+  const implementation = resolveDtwImplementation(options.dtwImplementation);
   const window =
     Number.isFinite(options.window) && featureStride > 1
       ? Math.max(1, Math.ceil(options.window / featureStride))

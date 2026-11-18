@@ -51,6 +51,7 @@
 - [`SILENCE_AWARE_EXPERIMENT.md`](./SILENCE_AWARE_EXPERIMENT.md) — Experiment 22, pause-aware boundary evidence for phrase gaps.
 - [`TEXT_UNIT_EXPERIMENT.md`](./TEXT_UNIT_EXPERIMENT.md) — Experiment 25, Unicode grapheme versus codepoint duration priors.
 - [`GAP_AWARE_EXPERIMENT.md`](./GAP_AWARE_EXPERIMENT.md) — Experiment 33, gap/skip-state Boundary-DP for intros, breaks, and unsung lines.
+- [`MULTISCALE_DTW_EXPERIMENT.md`](./MULTISCALE_DTW_EXPERIMENT.md) — Experiment 34, coarse-to-fine corridor DTW for alternate recordings.
 - [`DTW_MEMORY_EXPERIMENT.md`](./DTW_MEMORY_EXPERIMENT.md) — Experiment 26, rolling-cost constrained DTW memory optimization.
 - [`OFFLINE_PIPELINE_SMOKE.md`](./OFFLINE_PIPELINE_SMOKE.md) — Decoder-to-features-to-alignment end-to-end smoke path using generated WAV bytes.
 - [`SMOKE_TEST.md`](./SMOKE_TEST.md) — one-command offline product smoke test covering the core contracts.

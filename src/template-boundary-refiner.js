@@ -1,5 +1,6 @@
 import { constrainedDtw } from "./dtw.js";
 import { constrainedDtwBanded } from "./dtw-banded.js";
+import { resolveDtwImplementation } from "./template-aligner.js";
 
 /**
  * Opt-in local refinement for adjacent MFCC template boundaries. The coarse
@@ -16,7 +17,7 @@ export function refineTemplateBoundaries(audioFrames, templates, segments, optio
       diagnostics: [],
       method: "template_boundary_refinement",
     };
-  const implementation = options.dtwImplementation === "banded" ? constrainedDtwBanded : constrainedDtw;
+  const implementation = resolveDtwImplementation(options.dtwImplementation);
   const window = options.window;
   const minLength = Math.max(1, Math.floor(options.minLength ?? 1));
   const minImprovementRatio = Number.isFinite(options.minImprovementRatio)

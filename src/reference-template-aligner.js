@@ -198,7 +198,7 @@ export function alignWithReferenceTemplates({
       anchorToleranceFrames,
       slack: options.slack ?? 2,
       window: options.window ?? 8,
-      dtwImplementation: options.dtwImplementation === "banded" ? "banded" : "full-matrix",
+      dtwImplementation: options.dtwImplementation,
     },
   };
 }

@@ -56,7 +56,8 @@
     "lint": "eslint .",
     "format": "prettier --write \"src/**/*.{js,mjs}\" \"scripts/**/*.mjs\" \"desktop/**/*.cjs\" \"test/**/*.mjs\"",
     "format:check": "prettier --check \"src/**/*.{js,mjs}\" \"scripts/**/*.mjs\" \"desktop/**/*.cjs\" \"test/**/*.mjs\"",
-    "experiment-gap-aware": "node scripts/run-gap-aware-experiment.mjs"
+    "experiment-gap-aware": "node scripts/run-gap-aware-experiment.mjs",
+    "experiment-multiscale-dtw": "node scripts/run-multiscale-dtw-experiment.mjs"
   },
   "main": "desktop/main.cjs",
   "devDependencies": {

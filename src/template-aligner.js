@@ -1,12 +1,27 @@
 import { constrainedDtw } from "./dtw.js";
 import { constrainedDtwBanded } from "./dtw-banded.js";
+import { multiscaleDtw } from "./multiscale-dtw.js";
+
+const DTW_IMPLEMENTATIONS = {
+  "full-matrix": constrainedDtw,
+  banded: constrainedDtwBanded,
+  multiscale: multiscaleDtw,
+};
+
+export function normalizeDtwImplementation(value) {
+  return DTW_IMPLEMENTATIONS[value] ? value : "full-matrix";
+}
+
+export function resolveDtwImplementation(value) {
+  return DTW_IMPLEMENTATIONS[normalizeDtwImplementation(value)];
+}
 
 function candidateCost(audioFrames, template, start, end, window, featureStride = 1, implementation = "full-matrix") {
   const segment =
     featureStride === 1
       ? audioFrames.slice(start, end)
       : audioFrames.slice(start, end).filter((_, index) => index % featureStride === 0);
-  const dtw = implementation === "banded" ? constrainedDtwBanded : constrainedDtw;
+  const dtw = resolveDtwImplementation(implementation);
   return dtw(template, segment, { window }).normalizedCost;
 }
 
@@ -76,7 +91,7 @@ export function alignLineTemplates(audioFrames, lineTemplates, options = {}) {
     frameCount = audioFrames.length;
   const searchStride = Math.max(1, Math.floor(options.searchStride ?? 1));
   const featureStride = Math.max(1, Math.floor(options.featureStride ?? 1));
-  const dtwImplementation = options.dtwImplementation === "banded" ? "banded" : "full-matrix";
+  const dtwImplementation = normalizeDtwImplementation(options.dtwImplementation);
   const searchTemplates =
     featureStride === 1
       ? lineTemplates
