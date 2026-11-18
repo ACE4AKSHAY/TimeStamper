@@ -11,6 +11,7 @@ import { alignByEnsemble } from "./ensemble-aligner.js";
 import { alignByVocalGatedBoundaryDp } from "./vocal-gated-aligner.js";
 import { alignByAdaptiveVocalBoundaryDp } from "./adaptive-vocal-aligner.js";
 import { alignBySilenceAwareBoundaryDp } from "./silence-aware-aligner.js";
+import { alignByGapAwareBoundaryDp } from "./gap-aware-boundary-dp-aligner.js";
 import { alignWithReferenceTemplates } from "./reference-template-aligner.js";
 import { alignWithReferenceTemplateEnsemble } from "./reference-template-ensemble.js";
 import { alignAutomatically } from "./automatic-aligner.js";
@@ -262,6 +263,35 @@ function synchronizeLegacy({ lyrics, duration, energyProfile, engine = "energy-b
       generatedAt: new Date().toISOString(),
     };
   }
+  if (engine === "gap-aware-boundary-dp") {
+    const alignment = alignByGapAwareBoundaryDp(
+      lines,
+      parameters.profile || energyProfile || [],
+      duration,
+      parameters,
+    );
+    const alignedLines = lines.map((line, index) => {
+      const placement = alignment.linePlacements[index];
+      return {
+        ...line,
+        startTime: placement.startTime,
+        endTime: placement.endTime,
+        alignmentMethod: alignment.method,
+        confidence: placement.confidence,
+        reviewRequired: placement.reviewRequired,
+        reasons: placement.reasons,
+        skipped: placement.skipped,
+      };
+    });
+    return {
+      engine,
+      engineVersion: ENGINE_VERSION,
+      parameters: { ...parameters, profile: undefined, voicednessProfile: undefined },
+      alignment,
+      lines: alignedLines,
+      generatedAt: new Date().toISOString(),
+    };
+  }
   if (engine === "multi-profile-boundary-dp") {
     const alignment = alignMultiProfile(
       lines,
@@ -385,6 +415,7 @@ const ENGINE_DEFINITIONS = [
   ["vocal-gated-boundary-dp", "recommended", ["duration", "profiles.voicedness"], "medium"],
   ["adaptive-vocal-boundary-dp", "recommended", ["duration", "profiles.voicedness"], "medium"],
   ["silence-aware-boundary-dp", "recommended", ["duration", "profile"], "medium"],
+  ["gap-aware-boundary-dp", "experimental", ["duration", "profile"], "medium"],
   ["multi-profile-boundary-dp", "recommended", ["duration", "profiles"], "medium"],
   ["template-mfcc-dtw", "experimental", ["audioFrames", "lineTemplates"], "high"],
   ["reference-template-mfcc-dtw", "experimental", ["reference", "target"], "high"],
