@@ -6,6 +6,22 @@ exports/
 temp/
 datasets/audio/
 *.lrc
+# Local research media, annotations and generated manifests stay outside Git.
+/benchmarks/private/
+/research/corpora/
+/research/intake/
+research/intake/**/*.mp3
+research/intake/**/*.m4a
+research/intake/**/*.wav
+research/intake/**/*.flac
+research/intake/**/*.ogg
+research/intake/**/*.opus
+research/intake/**/*.aac
+research/intake/**/*.wma
+research/intake/**/*.txt
+research/corpora/**/*.mp3
+research/corpora/**/*.txt
+research/corpora/**/words.json
 node_modules/
 dist/
 release/

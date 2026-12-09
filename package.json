@@ -57,7 +57,15 @@
     "format": "prettier --write \"src/**/*.{js,mjs}\" \"scripts/**/*.mjs\" \"desktop/**/*.cjs\" \"test/**/*.mjs\"",
     "format:check": "prettier --check \"src/**/*.{js,mjs}\" \"scripts/**/*.mjs\" \"desktop/**/*.cjs\" \"test/**/*.mjs\"",
     "experiment-gap-aware": "node scripts/run-gap-aware-experiment.mjs",
-    "experiment-multiscale-dtw": "node scripts/run-multiscale-dtw-experiment.mjs"
+    "experiment-multiscale-dtw": "node scripts/run-multiscale-dtw-experiment.mjs",
+    "experiment-word-timing": "node scripts/run-word-timing-experiment.mjs",
+    "experiment-abstention": "node scripts/run-abstention-analysis.mjs",
+    "experiment-shift-triage": "node scripts/run-shift-triage-analysis.mjs",
+    "fetch-jamendolyrics": "node scripts/fetch-jamendolyrics.mjs",
+    "scan-intake": "node scripts/scan-intake.mjs",
+    "build-verified-manifest": "node scripts/build-verified-manifest.mjs",
+    "report-e0-baseline": "node scripts/report-e0-baseline.mjs",
+    "fetch-commons-songs": "node scripts/fetch-commons-songs.mjs"
   },
   "main": "desktop/main.cjs",
   "devDependencies": {

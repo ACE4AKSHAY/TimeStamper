@@ -1,5 +1,6 @@
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { extname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { performance } from "node:perf_hooks";
 import { decodeAudioFile } from "../src/audio-decoder.mjs";
 import { buildEvaluationParameters, DEFAULT_EVALUATION_ENGINES, extractReferenceStarts } from "../src/evaluation.js";
@@ -8,84 +9,101 @@ import { loadOrExtractAudioFeatures } from "../src/audio-feature-cache.mjs";
 import { FeatureCache } from "../src/feature-cache.mjs";
 import { createRunConfiguration } from "../src/run-config.mjs";
 import { parseLyrics } from "../src/lyrics.js";
-import { scoreTimestamps } from "../src/metrics.js";
+import { scoreTimestamps, summarizeConfidence } from "../src/metrics.js";
 
-const root = resolve(process.argv[2] || "benchmarks/private/verified-cases");
-const output = resolve(process.argv[3] || "benchmarks/private/real-case-evaluation.json");
-const engines = process.argv[4]
-  ? process.argv[4]
-      .split(",")
-      .map((value) => value.trim())
-      .filter(Boolean)
-  : DEFAULT_EVALUATION_ENGINES;
 const audioExtensions = new Set([".mp3", ".m4a", ".wav", ".wave", ".flac", ".ogg", ".opus", ".aac"]);
 const lyricExtensions = new Set([".lrc", ".txt"]);
-const cacheEnabled = process.env.LYRICSYNC_DISABLE_FEATURE_CACHE !== "1";
-const featureCache = new FeatureCache(process.env.LYRICSYNC_FEATURE_CACHE_DIR || "cache/features");
-const cases = [];
-let entries = [];
-try {
-  entries = await readdir(root, { withFileTypes: true });
-} catch {
-  entries = [];
-}
-for (const entry of entries.filter((item) => item.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
-  cases.push(await evaluateCase(join(root, entry.name), entry.name));
-}
-const completed = cases.filter((item) => item.status === "evaluated");
-const aggregate = Object.fromEntries(
-  engines.map((engine) => {
-    const errors = completed.flatMap((item) => item.engines[engine]?.metrics?.errorsSeconds || []);
-    const metrics = errors.length
-      ? scoreTimestamps(
-          errors,
-          errors.map(() => 0),
-        )
-      : null;
-    return [
-      engine,
-      metrics
-        ? {
-            caseCount: completed.filter((item) => item.engines[engine]).length,
-            lineCount: errors.length,
-            maeSeconds: metrics.maeSeconds,
-            medianAbsoluteErrorSeconds: metrics.medianAbsoluteErrorSeconds,
-            within025: metrics.within025,
-            within050: metrics.within050,
-            within100: metrics.within100,
-          }
-        : {
-            caseCount: 0,
-            lineCount: 0,
-            maeSeconds: null,
-            medianAbsoluteErrorSeconds: null,
-            within025: null,
-            within050: null,
-            within100: null,
-          },
-    ];
-  }),
-);
-const document = {
-  schemaVersion: 1,
-  generatedAt: new Date().toISOString(),
-  privacy: "metadata, local paths and generated timestamps/metrics only; source media and lyric text were not copied",
-  root,
-  engines,
-  summary: {
-    discoveredCases: cases.length,
-    evaluatedCases: completed.length,
-    skippedCases: cases.filter((item) => item.status === "skipped").length,
-    failedCases: cases.filter((item) => item.status === "failed").length,
-  },
-  aggregate,
-  cases,
-};
-await import("node:fs/promises").then(({ mkdir }) => mkdir(resolve(output, ".."), { recursive: true }));
-await writeFile(output, JSON.stringify(document, null, 2) + "\n", "utf8");
-console.log(JSON.stringify({ output, summary: document.summary, aggregate }, null, 2));
 
-async function evaluateCase(caseRoot, id) {
+async function main() {
+  const root = resolve(process.argv[2] || "benchmarks/private/verified-cases");
+  const output = resolve(process.argv[3] || "benchmarks/private/real-case-evaluation.json");
+  const engines = process.argv[4]
+    ? process.argv[4]
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean)
+    : DEFAULT_EVALUATION_ENGINES;
+  const cacheEnabled = process.env.LYRICSYNC_DISABLE_FEATURE_CACHE !== "1";
+  const featureCache = new FeatureCache(process.env.LYRICSYNC_FEATURE_CACHE_DIR || "cache/features");
+  const cases = [];
+  let entries = [];
+  try {
+    entries = await readdir(root, { withFileTypes: true });
+  } catch {
+    entries = [];
+  }
+  for (const entry of entries.filter((item) => item.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
+    cases.push(await evaluateCase(join(root, entry.name), entry.name, engines, featureCache, cacheEnabled));
+  }
+  const completed = cases.filter((item) => item.status === "evaluated");
+  const aggregate = Object.fromEntries(
+    engines.map((engine) => {
+      const errors = completed.flatMap((item) => item.engines[engine]?.metrics?.errorsSeconds || []);
+      const metrics = errors.length
+        ? scoreTimestamps(
+            errors,
+            errors.map(() => 0),
+          )
+        : null;
+      const coverage = {
+        refusedCases: completed.filter((item) => item.engines[engine]?.coverage?.refused).length,
+        skippedLines: completed.reduce((sum, item) => sum + (item.engines[engine]?.coverage?.skippedLines || 0), 0),
+        reviewRequiredLines: completed.reduce(
+          (sum, item) => sum + (item.engines[engine]?.coverage?.reviewRequiredLines || 0),
+          0,
+        ),
+        timedLines: completed.reduce((sum, item) => sum + (item.engines[engine]?.coverage?.timedLines || 0), 0),
+        calibratedCases: completed.filter((item) => item.engines[engine]?.calibration).length,
+      };
+      return [
+        engine,
+        metrics
+          ? {
+              caseCount: completed.filter((item) => item.engines[engine]).length,
+              lineCount: errors.length,
+              maeSeconds: metrics.maeSeconds,
+              medianAbsoluteErrorSeconds: metrics.medianAbsoluteErrorSeconds,
+              within025: metrics.within025,
+              within030: metrics.within030,
+              within050: metrics.within050,
+              within100: metrics.within100,
+              coverage,
+            }
+          : {
+              caseCount: 0,
+              lineCount: 0,
+              maeSeconds: null,
+              medianAbsoluteErrorSeconds: null,
+              within025: null,
+              within030: null,
+              within050: null,
+              within100: null,
+              coverage,
+            },
+      ];
+    }),
+  );
+  const document = {
+    schemaVersion: 1,
+    generatedAt: new Date().toISOString(),
+    privacy: "metadata, local paths and generated timestamps/metrics only; source media and lyric text were not copied",
+    root,
+    engines,
+    summary: {
+      discoveredCases: cases.length,
+      evaluatedCases: completed.length,
+      skippedCases: cases.filter((item) => item.status === "skipped").length,
+      failedCases: cases.filter((item) => item.status === "failed").length,
+    },
+    aggregate,
+    cases,
+  };
+  await mkdir(resolve(output, ".."), { recursive: true });
+  await writeFile(output, JSON.stringify(document, null, 2) + "\n", "utf8");
+  console.log(JSON.stringify({ output, summary: document.summary, aggregate }, null, 2));
+}
+
+async function evaluateCase(caseRoot, id, engines, featureCache, cacheEnabled) {
   const files = await readdir(caseRoot, { withFileTypes: true });
   const audio = files.find((entry) => entry.isFile() && audioExtensions.has(extname(entry.name).toLowerCase()));
   const lyricCandidates = files
@@ -144,10 +162,8 @@ async function evaluateCase(caseRoot, id) {
         engine,
         parameters: buildEvaluationParameters(engine, profiles, voicedness),
       });
-      const predicted = result.lines.map((line) => line.startTime);
       enginesOutput[engine] = {
-        metrics: scoreTimestamps(predicted, starts),
-        predicted,
+        ...summarizeEngineResult(result, starts),
         runtimeMs: performance.now() - started,
       };
     }
@@ -176,3 +192,41 @@ async function evaluateCase(caseRoot, id) {
     return { id, status: "failed", reason: error.code || error.message || "evaluation_failed" };
   }
 }
+
+/**
+ * Turn one engine result into scored metrics plus coverage and calibration.
+ *
+ * A refused line carries no timestamp. Scoring it as if it sat at t=0 would
+ * invent a large error, so only timed lines are measured and the rest are
+ * counted as untimed.
+ */
+export function summarizeEngineResult(result, referenceStarts) {
+  const predicted = result.lines.map((line) => line.startTime);
+  const confidences = result.lines.map((line) =>
+    typeof line.confidence === "number" && Number.isFinite(line.confidence) ? line.confidence : null,
+  );
+  const scoredIndexes = predicted
+    .map((value, index) => (Number.isFinite(value) ? index : -1))
+    .filter((index) => index >= 0);
+  const scoredPredicted = scoredIndexes.map((index) => predicted[index]);
+  const scoredReference = scoredIndexes.map((index) => referenceStarts[index]);
+  const confidenceUsable =
+    scoredPredicted.length === predicted.length &&
+    confidences.every((value) => value !== null && value >= 0 && value <= 1);
+  const calibration = confidenceUsable ? summarizeConfidence(scoredPredicted, scoredReference, confidences) : null;
+  return {
+    metrics: scoredPredicted.length ? scoreTimestamps(scoredPredicted, scoredReference) : null,
+    predicted,
+    confidences,
+    calibration,
+    coverage: {
+      refused: result.refused === true || result.alignment?.refused === true || result.diagnostics?.refused === true,
+      skippedLines: result.lines.filter((line) => line.skipped === true).length,
+      reviewRequiredLines: result.lines.filter((line) => line.reviewRequired === true).length,
+      timedLines: scoredPredicted.length,
+      untimedLines: predicted.length - scoredPredicted.length,
+    },
+  };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
