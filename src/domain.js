@@ -46,13 +46,15 @@ export function createLyricsProvenance({
   query,
   retrievedAt = new Date().toISOString(),
 } = {}) {
+  const creditLabel = String(attributionLabel || "");
+  const creditUrl = String(attributionUrl || "");
   return {
     type: "online",
     providerId: String(providerId || "unknown"),
     providerName: String(providerName || providerId || "Online source"),
     sourceUrl: String(sourceUrl || ""),
-    attributionLabel: String(attributionLabel || ""),
-    attributionUrl: String(attributionUrl || ""),
+    ...(creditLabel ? { attributionLabel: creditLabel } : {}),
+    ...(creditUrl ? { attributionUrl: creditUrl } : {}),
     resultKind: String(resultKind || "unknown"),
     query: String(query || ""),
     retrievedAt: String(retrievedAt),
