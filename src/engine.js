@@ -264,12 +264,7 @@ function synchronizeLegacy({ lyrics, duration, energyProfile, engine = "energy-b
     };
   }
   if (engine === "gap-aware-boundary-dp") {
-    const alignment = alignByGapAwareBoundaryDp(
-      lines,
-      parameters.profile || energyProfile || [],
-      duration,
-      parameters,
-    );
+    const alignment = alignByGapAwareBoundaryDp(lines, parameters.profile || energyProfile || [], duration, parameters);
     const alignedLines = lines.map((line, index) => {
       const placement = alignment.linePlacements[index];
       return {

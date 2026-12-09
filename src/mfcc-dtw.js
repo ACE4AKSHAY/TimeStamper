@@ -11,7 +11,9 @@ export function alignMfccSequences(audioMfcc, lyricMfcc, options = {}) {
   const audioFrames = audioMfcc?.frames || audioMfcc;
   const lyricFrames = lyricMfcc?.frames || lyricMfcc;
   const selected = IMPLEMENTATIONS[options.implementation];
-  const result = selected ? selected.run(audioFrames, lyricFrames, options) : constrainedDtw(audioFrames, lyricFrames, options);
+  const result = selected
+    ? selected.run(audioFrames, lyricFrames, options)
+    : constrainedDtw(audioFrames, lyricFrames, options);
   return {
     ...result,
     implementation: selected ? selected.label : "full-matrix",

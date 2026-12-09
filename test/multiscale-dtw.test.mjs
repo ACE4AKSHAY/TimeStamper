@@ -48,7 +48,10 @@ test("multiscale DTW stays within one pooling window of the exact path", () => {
     if (candidate !== undefined) maxDeviation = Math.max(maxDeviation, Math.abs(candidate - column));
   }
   assert.ok(maxDeviation <= 8, `path deviation ${maxDeviation} exceeds the pooling window`);
-  assert.ok(multiscale.diagnostics.corridorRatio < 0.2, `corridor ratio ${multiscale.diagnostics.corridorRatio.toFixed(3)} too wide`);
+  assert.ok(
+    multiscale.diagnostics.corridorRatio < 0.2,
+    `corridor ratio ${multiscale.diagnostics.corridorRatio.toFixed(3)} too wide`,
+  );
 });
 
 test("multiscale DTW visits far fewer cells than the full matrix on long sequences", () => {
@@ -73,18 +76,28 @@ test("multiscale DTW is deterministic", () => {
 
 test("mfcc-dtw dispatches the multiscale implementation", () => {
   const frames = randomWalkFrames(120);
-  const result = alignMfccSequences({ frames, frameRate: 100 }, { frames, frameRate: 100 }, { implementation: "multiscale" });
+  const result = alignMfccSequences(
+    { frames, frameRate: 100 },
+    { frames, frameRate: 100 },
+    { implementation: "multiscale" },
+  );
   assert.equal(result.implementation, "multiscale");
   assert.equal(result.method, "mfcc_dtw");
   assert.ok(result.diagnostics.poolingFactor > 0);
 });
 
 test("template alignment with multiscale matches full-matrix boundaries", () => {
-  const frameAt = (index, phase) => [Math.sin(index * 0.2 + phase), Math.cos(index * 0.2 + phase), 0.5 * Math.sin(index * 0.05 + phase)];
+  const frameAt = (index, phase) => [
+    Math.sin(index * 0.2 + phase),
+    Math.cos(index * 0.2 + phase),
+    0.5 * Math.sin(index * 0.05 + phase),
+  ];
   const audioFrames = Array.from({ length: 300 }, (_, index) => frameAt(index, Math.floor(index / 100)));
   const templates = [0, 100, 200].map((start) => audioFrames.slice(start, start + 100));
   const runs = ["full-matrix", "multiscale"].map((implementation) =>
-    alignLineTemplates(audioFrames, templates, { dtwImplementation: implementation }).segments.map((segment) => segment.startFrame),
+    alignLineTemplates(audioFrames, templates, { dtwImplementation: implementation }).segments.map(
+      (segment) => segment.startFrame,
+    ),
   );
   assert.deepEqual(runs[0], runs[1]);
   assert.deepEqual(runs[0], [0, 100, 200]);

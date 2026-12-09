@@ -99,7 +99,10 @@ const output = {
     "E2 comparison: baseline Boundary-DP versus gap-aware Boundary-DP with explicit gap and skip states on deterministic synthetic cases.",
   caseCount: cases.length,
   methods: Object.fromEntries(
-    Object.entries(methods).map(([name, predicted]) => [name, { predictedCount: predicted.length, metrics: metrics[name] }]),
+    Object.entries(methods).map(([name, predicted]) => [
+      name,
+      { predictedCount: predicted.length, metrics: metrics[name] },
+    ]),
   ),
   cases: perCase,
   generatedAt: new Date().toISOString(),
@@ -108,4 +111,10 @@ const output = {
 const outputPath = process.argv[2] || "benchmarks/results/gap-aware-study.json";
 await mkdir(dirname(resolve(outputPath)), { recursive: true });
 await writeFile(resolve(outputPath), JSON.stringify(output, null, 2) + "\n", "utf8");
-console.log(JSON.stringify({ output: outputPath, metrics, cases: perCase.map((c) => ({ id: c.id, skipped: c.skippedLineCount })) }, null, 2));
+console.log(
+  JSON.stringify(
+    { output: outputPath, metrics, cases: perCase.map((c) => ({ id: c.id, skipped: c.skippedLineCount })) },
+    null,
+    2,
+  ),
+);

@@ -6,15 +6,22 @@ function onsetStrength(activity, index) {
   return index === 0 ? activity[0] : Math.max(0, activity[index] - activity[index - 1]);
 }
 
-function segmentCost(activity, start, end, expectedLength, durationWeight, boundaryWeight, mismatchWeight, evidencePrefix) {
+function segmentCost(
+  activity,
+  start,
+  end,
+  expectedLength,
+  durationWeight,
+  boundaryWeight,
+  mismatchWeight,
+  evidencePrefix,
+) {
   const lengthPenalty = Math.abs(end - start - expectedLength) / expectedLength;
   const frames = end - start;
   const meanEvidence = (evidencePrefix[end] - evidencePrefix[start]) / frames;
   const quietMismatch = frames * (1 - Math.min(1, meanEvidence));
   return (
-    durationWeight * lengthPenalty -
-    boundaryWeight * onsetStrength(activity, start) +
-    mismatchWeight * quietMismatch
+    durationWeight * lengthPenalty - boundaryWeight * onsetStrength(activity, start) + mismatchWeight * quietMismatch
   );
 }
 
@@ -71,9 +78,12 @@ export function alignByGapAwareBoundaryDp(lines, profile, duration, options = {}
   // while covering sung frames stays expensive.
   const gapBaseCost = Number.isFinite(options.gapBaseCost) ? Math.max(0, options.gapBaseCost) : 0.2 / expectedLength;
   const gapVocalCost = Number.isFinite(options.gapVocalCost) ? Math.max(0, options.gapVocalCost) : 4 / expectedLength;
-  const mismatchWeight = Number.isFinite(options.mismatchWeight) ? Math.max(0, options.mismatchWeight) : 1.5 / expectedLength;
+  const mismatchWeight = Number.isFinite(options.mismatchWeight)
+    ? Math.max(0, options.mismatchWeight)
+    : 1.5 / expectedLength;
   const evidencePrefix = new Float64Array(frameCount + 1);
-  for (let index = 0; index < frameCount; index++) evidencePrefix[index + 1] = evidencePrefix[index] + vocalEvidence[index];
+  for (let index = 0; index < frameCount; index++)
+    evidencePrefix[index + 1] = evidencePrefix[index] + vocalEvidence[index];
 
   const gapFrameCost = vocalEvidence.map((value) => gapBaseCost + gapVocalCost * value);
   const gapPrefix = new Float64Array(frameCount + 1);
@@ -224,7 +234,16 @@ function runPass({
         const cost =
           weighted[start] +
           gapPrefix[start] +
-          segmentCost(activity, start, end, expectedLength, durationWeight, boundaryWeight, mismatchWeight, evidencePrefix);
+          segmentCost(
+            activity,
+            start,
+            end,
+            expectedLength,
+            durationWeight,
+            boundaryWeight,
+            mismatchWeight,
+            evidencePrefix,
+          );
         if (cost < best) {
           best = cost;
           bestG = start;
@@ -280,8 +299,7 @@ function buildGapRegions(placements, frameCount) {
 
 function hasAdjacentLargeGap(gapRegions, segment, perFrame, minimumSeconds) {
   return gapRegions.some((region) => {
-    const adjacent =
-      region.endFrame === segment.startFrame || region.startFrame === segment.endFrame;
+    const adjacent = region.endFrame === segment.startFrame || region.startFrame === segment.endFrame;
     return adjacent && (region.endFrame - region.startFrame) * perFrame >= minimumSeconds;
   });
 }

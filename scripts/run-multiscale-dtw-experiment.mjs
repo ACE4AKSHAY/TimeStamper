@@ -116,7 +116,8 @@ const output = {
   referenceLength: REFERENCE_LENGTH,
   targetLength: target.length,
   warp: {
-    description: "piecewise tempo warp: first half at 1.4x, second half at 0.75x; cumulative drift exceeds a 300-frame diagonal band",
+    description:
+      "piecewise tempo warp: first half at 1.4x, second half at 0.75x; cumulative drift exceeds a 300-frame diagonal band",
   },
   variants: results,
   generatedAt: new Date().toISOString(),

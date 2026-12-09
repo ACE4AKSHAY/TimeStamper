@@ -36,7 +36,10 @@ test("gap-aware DP places lines on bursts and reports an intro gap", () => {
       `line ${index} start ${predicted.toFixed(2)}s should match ${frame * PER_FRAME}s`,
     );
   });
-  assert.ok(result.gapRegions.some((region) => region.startFrame === 0 && region.endFrame >= 150), "intro gap reported");
+  assert.ok(
+    result.gapRegions.some((region) => region.startFrame === 0 && region.endFrame >= 150),
+    "intro gap reported",
+  );
 });
 
 test("gap-aware DP skips an unsung lyric line", () => {
