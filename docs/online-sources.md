@@ -80,8 +80,8 @@ It is not a substitute for line-by-line correction or a recording mismatch.
 ## Legal and reliability boundary
 
 Only public adapters with an explicit integration are queried automatically. Browser links
-for Genius, Musixmatch, Lyrics.com, Better Lyrics, lrc.red, Apple Music and
-YouTube are provided for user inspection and copy/paste. LyricSync does not
+for Genius, Musixmatch, Lyrics.com, Google, lrc.red, Apple Music and YouTube
+are provided for user inspection and copy/paste. LyricSync does not
 bypass access controls, scrape private endpoints, or copy LastWave code. Online
 results are convenience candidates, not ground truth; review them before export.
 

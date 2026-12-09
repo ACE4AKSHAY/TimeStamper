@@ -40,8 +40,9 @@ that source while leaving the others available.
   LyricSync uses a conservative 60-second local cooldown.
 - Automatic providers: LRCLIB, lrc.red, Better Lyrics, Lastwave Lyrics, and
   lyrics.ovh. Search
-  links open Genius, Musixmatch, Lyrics.com, Apple Music and YouTube for the
-  user to inspect and copy manually; the app does not scrape those sites.
+  links open Genius, Musixmatch, Lyrics.com, Google, Apple Music and YouTube
+  for the user to inspect and copy manually; the app does not scrape those
+  sites.
 - Network requests have a bounded timeout and accept cancellation from the
   **Cancel search** button. A failed provider does not stop the other selected
   sources.
