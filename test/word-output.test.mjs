@@ -46,6 +46,34 @@ test("enhanced LRC exports and round-trips word timings", () => {
   );
 });
 
+test("enhanced LRC applies the project offset to lines and words and includes source credit", () => {
+  const project = {
+    metadata: { title: "Words", artist: "Singer", album: "", language: "" },
+    lyrics: {
+      offsetMs: 100,
+      provenance: { attributionLabel: "Lastwave Lyrics", attributionUrl: "https://clashgram.org" },
+    },
+    timeline: {
+      lines: [
+        {
+          originalText: "hello world",
+          startTime: 1,
+          endTime: 3,
+          order: 0,
+          words: [
+            { text: "hello", startTime: 1, endTime: 2 },
+            { text: "world", startTime: 2, endTime: 3 },
+          ],
+        },
+      ],
+    },
+  };
+  const text = exportEnhancedLrc(project);
+  assert.match(text, /\[by:Lastwave Lyrics\]/u);
+  assert.match(text, /\[re:https:\/\/clashgram\.org\]/u);
+  assert.match(text, /\[00:01\.100\]<00:01\.100>hello <00:02\.100>world/u);
+});
+
 test("structure-aware checks improve a low-confidence repeated line or flag it", () => {
   const result = applyStructureAwareChecks(
     [

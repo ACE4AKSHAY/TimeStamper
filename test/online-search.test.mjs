@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { searchOnlineLyrics } from "../src/online/online-search.js";
+import { createOnlineSearchCacheKey, searchOnlineLyrics } from "../src/online/online-search.js";
 
 function createCache() {
   const values = new Map();
@@ -84,4 +84,16 @@ test("searchOnlineLyrics aborts before returning partial results", async () => {
   const pending = searchOnlineLyrics({ providers, query: "Song", signal: controller.signal });
   controller.abort();
   await assert.rejects(pending, (error) => error.name === "AbortError");
+});
+
+test("online cache identity includes album and recording duration", () => {
+  const base = { artist: "Singer", title: "Song", album: "Studio", duration: 180 };
+  assert.notEqual(
+    createOnlineSearchCacheKey("Singer - Song", base),
+    createOnlineSearchCacheKey("Singer - Song", { ...base, album: "Live" }),
+  );
+  assert.notEqual(
+    createOnlineSearchCacheKey("Singer - Song", base),
+    createOnlineSearchCacheKey("Singer - Song", { ...base, duration: 220 }),
+  );
 });

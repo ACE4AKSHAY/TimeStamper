@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { secondsToLrc, lrcToSeconds, exportLrc } from "../src/lrc.js";
-import { parseLyrics } from "../src/lyrics.js";
+import { parseLyrics, shiftLineWordsToStart } from "../src/lyrics.js";
 import { parseEditorTime } from "../src/time-utils.js";
 import { createProject } from "../src/domain.js";
 import { createEnergyInitialTimeline } from "../src/energy-aligner.js";
@@ -61,6 +61,23 @@ test("strips enhanced LRC word markers while preserving the readable line", () =
   const result = parseLyrics("[00:01.00]<00:01.00>hello <00:01.50>world");
   assert.equal(result.lines[0].originalText, "hello world");
   assert.equal(result.lines[0].startTime, 1);
+  assert.deepEqual(result.lines[0].words, [
+    { text: "hello", startTime: 1, endTime: 1.5 },
+    { text: "world", startTime: 1.5, endTime: null },
+  ]);
+});
+
+test("moving an imported line timestamp shifts its word timestamps by the same amount", () => {
+  const [line] = parseLyrics("[00:01.00]<00:01.00>hello <00:01.50>world").lines;
+  const moved = shiftLineWordsToStart(line, 3);
+  assert.equal(moved.startTime, 3);
+  assert.deepEqual(
+    moved.words.map((word) => [word.startTime, word.endTime]),
+    [
+      [3, 3.5],
+      [3.5, null],
+    ],
+  );
 });
 
 test("preserves Unicode lyrics and accepts a single lyric line", () => {

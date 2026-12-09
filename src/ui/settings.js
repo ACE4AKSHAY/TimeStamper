@@ -6,7 +6,16 @@ export const DEFAULT_SETTINGS = Object.freeze({
   textScale: "medium",
   reduceMotion: false,
   onlineSearchEnabled: false,
-  onlineSources: Object.freeze({ lrclib: true, "lyrics-ovh": true, "web-search": true }),
+  onlineContactEmail: "",
+  betterLyricsApiKey: "",
+  onlineSources: Object.freeze({
+    lrclib: true,
+    "lyrics-ovh": true,
+    "lrc-red": true,
+    "better-lyrics": true,
+    "lastwave-lyrics": true,
+    "web-search": true,
+  }),
   shortcuts: Object.freeze({
     playToggle: "Space",
     stamp: "T",

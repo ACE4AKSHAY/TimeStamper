@@ -17,13 +17,39 @@ export function parseLyrics(text, source = "pasted") {
       continue;
     }
     const times = [...raw.matchAll(TIMESTAMP)].map(toSeconds);
+    const wordMatches = [...raw.matchAll(WORD_TIMESTAMP)];
+    const words = wordMatches
+      .map((match, index) => {
+        const next = wordMatches[index + 1];
+        const wordText = raw
+          .slice(match.index + match[0].length, next?.index ?? raw.length)
+          .replace(TIMESTAMP, "")
+          .replace(WORD_TIMESTAMP, "")
+          .trim();
+        return {
+          text: wordText,
+          startTime: toSeconds(match),
+          endTime: next ? toSeconds(next) : null,
+        };
+      })
+      .filter((word) => word.text);
     const lyric = normalizeText(raw.replace(TIMESTAMP, "").replace(WORD_TIMESTAMP, ""));
     if (!lyric) continue;
-    if (times.length) {
-      times.forEach((startTime) => {
+    const lineStarts = times.length ? times : words.length ? [words[0].startTime] : [];
+    if (lineStarts.length) {
+      const sourceStart = lineStarts[0];
+      lineStarts.forEach((startTime) => {
         const line = createLine(lyric, lines.length);
         line.startTime = startTime;
         line.alignmentMethod = "imported_lrc";
+        if (words.length) {
+          const offset = startTime - sourceStart;
+          line.words = words.map((word) => ({
+            ...word,
+            startTime: word.startTime + offset,
+            endTime: Number.isFinite(word.endTime) ? word.endTime + offset : null,
+          }));
+        }
         lines.push(line);
       });
     } else {
@@ -40,4 +66,29 @@ function toSeconds(match) {
 
 export function linesToText(lines) {
   return lines.map((line) => line.originalText).join("\n");
+}
+
+/** Move a line's anchor and keep its imported word timings aligned with it. */
+export function shiftLineWordsToStart(line, nextStartTime, previousStartTime = line?.startTime) {
+  if (!line || !Number.isFinite(nextStartTime)) return line;
+  const words = Array.isArray(line.words) ? line.words : [];
+  const earliestWord = words.reduce(
+    (minimum, word) => (Number.isFinite(word.startTime) ? Math.min(minimum, word.startTime) : minimum),
+    Number.POSITIVE_INFINITY,
+  );
+  const oldStart = Number.isFinite(previousStartTime) ? previousStartTime : earliestWord;
+  const delta = Number.isFinite(oldStart) ? nextStartTime - oldStart : 0;
+  return {
+    ...line,
+    startTime: nextStartTime,
+    ...(words.length
+      ? {
+          words: words.map((word) => ({
+            ...word,
+            startTime: Number.isFinite(word.startTime) ? word.startTime + delta : word.startTime,
+            endTime: Number.isFinite(word.endTime) ? word.endTime + delta : word.endTime,
+          })),
+        }
+      : {}),
+  };
 }

@@ -43,3 +43,15 @@ test("rankLyricResults keeps the strongest candidate first and preserves result 
   assert.equal(ranked[0].syncedLyrics, timed.syncedLyrics);
   assert.ok(ranked[0].score > ranked[1].score);
 });
+
+test("word-timed Lastwave candidates receive the same metadata-and-timing rank treatment as other sources", () => {
+  const results = rankLyricResults(
+    [
+      { providerId: "lrclib", title: "Song", artist: "Singer", syncedLyrics: "[00:01.00]line" },
+      { providerId: "lastwave-lyrics", title: "Song", artist: "Singer", timingLevel: "word" },
+    ],
+    { title: "Song", artist: "Singer" },
+  );
+  assert.equal(results[0].providerId, "lastwave-lyrics");
+  assert.match(results[0].matchReason, /word timing/u);
+});

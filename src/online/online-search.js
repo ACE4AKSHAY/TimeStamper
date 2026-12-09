@@ -8,7 +8,7 @@ import { rankLyricResults } from "./lyric-matcher.js";
  */
 export async function searchOnlineLyrics({ providers, cache, query, context = {}, signal, onProviderError } = {}) {
   const selected = Array.isArray(providers) ? providers : [];
-  const cacheQuery = [query, context.artist, context.title, context.duration].join("\u0000");
+  const cacheQuery = createOnlineSearchCacheKey(query, context);
   const responses = await Promise.allSettled(
     selected.map(async (provider) => {
       const cached = cache?.get(provider.id, cacheQuery);
@@ -26,6 +26,10 @@ export async function searchOnlineLyrics({ providers, cache, query, context = {}
     else onProviderError?.(selected[index], response.reason);
   });
   return { results: rankLyricResults(results, context), responses };
+}
+
+export function createOnlineSearchCacheKey(query, context = {}) {
+  return [query, context.artist, context.title, context.album, context.duration].join("\u0000");
 }
 
 function abortError(message) {

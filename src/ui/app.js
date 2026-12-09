@@ -1,14 +1,21 @@
 import { createLine, createLyricsProvenance, createProject } from "../domain.js";
-import { parseLyrics, linesToText } from "../lyrics.js";
+import { parseLyrics, linesToText, shiftLineWordsToStart } from "../lyrics.js";
 import { exportLrc, secondsToLrc } from "../lrc.js";
+import { exportEnhancedLrc } from "../enhanced-lrc.js";
 import { deserializeProject, downloadText, openText, saveText, serializeProject } from "../storage.js";
 import { ProjectLogger } from "../logger.js";
 import { DEFAULT_SETTINGS, applySettings, loadSettings, saveSettings } from "./settings.js";
 import { createEnergyInitialTimeline } from "../energy-aligner.js";
 import { parseEditorTime } from "../time-utils.js";
-import { canUseOnlineSearch, createOnlineProviders, selectOnlineProviders } from "../online/online-provider.js";
+import {
+  canUseOnlineSearch,
+  createOnlineProviders,
+  parseArtistTitle,
+  selectOnlineProviders,
+} from "../online/online-provider.js";
 import { OnlineLyricsCache } from "../online/online-cache.js";
-import { searchOnlineLyrics as searchOnlineSources } from "../online/online-search.js";
+import { createOnlineSearchCacheKey, searchOnlineLyrics as searchOnlineSources } from "../online/online-search.js";
+import { timedLinesToEnhancedLrc, timedLinesToLrc } from "../online/lyric-normalizer.js";
 import { synchronize } from "../engine.js";
 import { extractSpectralFluxProfile, extractVoicednessProfile } from "../audio-profiles.js";
 import {
@@ -36,6 +43,9 @@ let settings = loadSettings();
 let onlineResults = [];
 let onlineSearchBusy = false;
 let onlineSearchAbortController = null;
+let onlineOperation = "search";
+let onlineSearchContext = null;
+let onlineProviderErrors = [];
 let referenceAudio = null;
 let referenceLyrics = null;
 let alignmentWorker = null;
@@ -45,7 +55,6 @@ let timelineFilter = TIMELINE_FILTERS.all;
 let history = createHistory(project);
 const log = new ProjectLogger(renderLog);
 const audio = $("audio");
-const onlineProviders = createOnlineProviders();
 const onlineCache = new OnlineLyricsCache();
 const timelineLines = () => project.timeline.lines;
 const timestamp = (time) => (Number.isFinite(time) ? secondsToLrc(time) : "—");
@@ -178,13 +187,31 @@ function render() {
   $("lyrics-text").value = linesToText(project.lyrics.lines);
   $("lyrics-status").textContent = `${project.lyrics.lines.length} lyric line(s) loaded`;
   const provenance = project.lyrics.provenance;
-  $("lyrics-provenance").textContent = provenance
-    ? `Source: ${provenance.providerName} · ${provenance.resultKind}${provenance.retrievedAt ? ` · ${new Date(provenance.retrievedAt).toLocaleString()}` : ""}`
-    : "Source: local text or file";
+  const provenanceElement = $("lyrics-provenance");
+  provenanceElement.replaceChildren();
+  provenanceElement.append(
+    document.createTextNode(
+      provenance
+        ? `Source: ${provenance.providerName} · ${provenance.resultKind}${provenance.retrievedAt ? ` · ${new Date(provenance.retrievedAt).toLocaleString()}` : ""}`
+        : "Source: local text or file",
+    ),
+  );
+  const attributionUrl = safeExternalUrl(provenance?.attributionUrl);
+  if (attributionUrl) {
+    const creditLink = document.createElement("a");
+    creditLink.href = attributionUrl;
+    creditLink.target = "_blank";
+    creditLink.rel = "noopener noreferrer";
+    creditLink.textContent = ` · Credit: ${provenance.attributionLabel || provenance.providerName}`;
+    provenanceElement.append(creditLink);
+  }
   $("audio-status").textContent = project.audio.name
     ? `${project.audio.name}${project.audio.duration ? ` · ${formatClock(project.audio.duration)}` : ""}`
     : "No audio selected";
   const enabled = Boolean(project.audio.name);
+  $("export-enhanced-lrc").disabled = !timelineLines().some(
+    (line) => Number.isFinite(line.startTime) && line.words?.some((word) => Number.isFinite(word.startTime)),
+  );
   $("remove-audio").disabled = !enabled;
   $("remove-lyrics").disabled = !timelineLines().length;
   [
@@ -350,11 +377,11 @@ async function runReferenceAlignment() {
       }
       if (message.type === "complete") {
         const current = timelineLines();
-        project.timeline.lines = message.result.lines.map((line, index) => ({
-          ...current[index],
-          ...line,
-          manuallyCorrected: false,
-        }));
+        project.timeline.lines = message.result.lines.map((line, index) => {
+          const merged = { ...current[index], ...line, manuallyCorrected: false };
+          updateLineStart(merged, line.startTime, current[index].startTime);
+          return merged;
+        });
         project.lyrics.lines = project.timeline.lines;
         selectedId = project.timeline.lines[0]?.id || null;
         $("alignment-progress").value = 1;
@@ -412,7 +439,14 @@ function onlineQuery() {
 }
 
 function activeOnlineProviders() {
-  return selectOnlineProviders(onlineProviders, settings.onlineSources);
+  return selectOnlineProviders(
+    createOnlineProviders({
+      lrcRed: { contact: settings.onlineContactEmail },
+      betterLyrics: { apiKey: settings.betterLyricsApiKey },
+      lastWave: {},
+    }),
+    settings.onlineSources,
+  );
 }
 
 function renderOnlineSearch() {
@@ -424,17 +458,25 @@ function renderOnlineSearch() {
   const enabled = canUseOnlineSearch(settings);
   if (!query.value.trim() && onlineQuery()) query.value = onlineQuery();
   button.disabled = !enabled || onlineSearchBusy;
-  button.textContent = onlineSearchBusy ? "Searching…" : "Search lyrics online";
+  button.textContent = onlineSearchBusy
+    ? onlineOperation === "fetch"
+      ? "Fetching lyrics…"
+      : "Searching…"
+    : "Search lyrics online";
   const cancel = $("online-cancel");
   if (cancel) cancel.disabled = !onlineSearchBusy;
   const active = activeOnlineProviders();
-  status.textContent = !settings.onlineSearchEnabled
+  const baseStatus = !settings.onlineSearchEnabled
     ? "Disabled by default"
     : globalThis.navigator?.onLine === false
       ? "Offline"
       : active.length
         ? `Enabled · ${active.map((provider) => provider.displayName).join(" + ")}`
         : "No sources selected";
+  const errorStatus = onlineProviderErrors.length
+    ? ` · ${onlineProviderErrors.map(({ name, message }) => `${name}: ${message}`).join("; ")}`
+    : "";
+  status.textContent = `${baseStatus}${errorStatus}`;
   results.replaceChildren(
     ...onlineResults.map((result, index) => {
       const item = document.createElement("div");
@@ -448,6 +490,22 @@ function renderOnlineSearch() {
           .filter(Boolean)
           .join(" · ") || "Unknown source";
       details.append(title, meta);
+      const attributionUrl = safeExternalUrl(result.attribution?.url);
+      if (attributionUrl) {
+        const credit = document.createElement("a");
+        credit.href = attributionUrl;
+        credit.target = "_blank";
+        credit.rel = "noopener noreferrer";
+        credit.textContent = `${result.attribution.label} · ${result.attribution.url}`;
+        details.append(credit);
+      } else if (safeExternalUrl(result.sourceUrl) && result.resultKind !== "link") {
+        const source = document.createElement("a");
+        source.href = safeExternalUrl(result.sourceUrl);
+        source.target = "_blank";
+        source.rel = "noopener noreferrer";
+        source.textContent = `View source · ${result.providerName}`;
+        details.append(source);
+      }
       if (Number.isFinite(result.score)) {
         const reason = document.createElement("small");
         reason.textContent = `Match ${result.score}/100 · ${result.matchReason}`;
@@ -457,20 +515,22 @@ function renderOnlineSearch() {
       actions.className = "result-actions";
       const use = document.createElement("button");
       use.type = "button";
-      use.textContent =
-        result.resultKind === "link"
-          ? "Open source"
-          : result.syncedLyrics
-            ? `Use timed lyrics · ${result.providerName}`
-            : "Use lyrics";
-      use.disabled = result.resultKind !== "link" && !result.syncedLyrics && !result.plainLyrics;
+      const providerCanFetch = ["lrc-red", "better-lyrics", "lastwave-lyrics"].includes(result.providerId);
+      const hasLyrics = Boolean(onlineLyricsText(result));
+      if (result.resultKind === "link") use.textContent = "Open source";
+      else if (!hasLyrics && providerCanFetch) use.textContent = "Fetch lyrics";
+      else if (result.timingLevel === "word" || result.syncedLyrics)
+        use.textContent = `Use timed lyrics · ${result.providerName}`;
+      else use.textContent = "Use lyrics";
+      use.disabled = onlineSearchBusy || (result.resultKind !== "link" && !hasLyrics && !providerCanFetch);
       use.addEventListener("click", () =>
         result.resultKind === "link"
-          ? window.open(result.sourceUrl, "_blank", "noopener,noreferrer")
+          ? safeExternalUrl(result.sourceUrl) &&
+            window.open(safeExternalUrl(result.sourceUrl), "_blank", "noopener,noreferrer")
           : useOnlineResult(result),
       );
       actions.append(use);
-      if (result.plainLyrics || result.syncedLyrics) {
+      if (hasLyrics) {
         const copy = document.createElement("button");
         copy.type = "button";
         copy.textContent = "Copy text";
@@ -484,7 +544,7 @@ function renderOnlineSearch() {
 }
 
 async function copyOnlineResult(result) {
-  const text = result.syncedLyrics || result.plainLyrics || "";
+  const text = onlineLyricsText(result);
   if (!text) return;
   try {
     await navigator.clipboard.writeText(text);
@@ -514,24 +574,33 @@ async function searchOnlineLyrics() {
     return;
   }
   onlineSearchBusy = true;
+  onlineOperation = "search";
   onlineResults = [];
+  onlineProviderErrors = [];
   renderOnlineSearch();
   onlineSearchAbortController = new AbortController();
   try {
     const context = {
       artist: project.metadata.artist,
       title: project.metadata.title,
+      album: project.metadata.album,
       duration: project.audio.duration,
       audioName: project.audio.name,
     };
+    const queryMatch = parseArtistTitle(query, context);
+    const searchContext = { ...context, ...queryMatch };
+    onlineSearchContext = { query, context: searchContext };
     const { results } = await searchOnlineSources({
       providers,
       cache: onlineCache,
       query,
-      context,
+      context: searchContext,
       signal: onlineSearchAbortController.signal,
-      onProviderError: (provider, error) =>
-        log.warning(`${provider.displayName} search failed: ${error?.message || "request failed"}`),
+      onProviderError: (provider, error) => {
+        const message = error?.message || "request failed";
+        onlineProviderErrors.push({ name: provider.displayName, message });
+        log.warning(`${provider.displayName} search failed: ${message}`);
+      },
     });
     if (onlineSearchAbortController.signal.aborted) {
       onlineResults = [];
@@ -559,39 +628,105 @@ function cancelOnlineSearch() {
   showToast("Cancelling online search…");
 }
 
-function useOnlineResult(result) {
-  const text = result.syncedLyrics || result.plainLyrics;
+async function useOnlineResult(result) {
+  if (timelineLines().length && !confirm("Replace the current lyrics and timeline with this online result?")) return;
+  let selectedResult = result;
+  if (!onlineLyricsText(selectedResult)) {
+    const provider = activeOnlineProviders().find((candidate) => candidate.id === result.providerId);
+    if (!provider?.fetchLyrics) {
+      showToast("This result has no lyrics to import.", "warning");
+      return;
+    }
+    onlineSearchBusy = true;
+    onlineOperation = "fetch";
+    onlineSearchAbortController = new AbortController();
+    renderOnlineSearch();
+    try {
+      selectedResult = await provider.fetchLyrics(result, { signal: onlineSearchAbortController.signal });
+      const resultIndex = onlineResults.findIndex(
+        (item) => item.providerId === result.providerId && item.id === result.id,
+      );
+      if (resultIndex >= 0) onlineResults[resultIndex] = selectedResult;
+      if (onlineSearchContext) {
+        onlineCache.set(
+          result.providerId,
+          createOnlineSearchCacheKey(onlineSearchContext.query, onlineSearchContext.context),
+          onlineResults.filter((item) => item.providerId === result.providerId),
+        );
+      }
+    } catch (error) {
+      if (error.name === "AbortError") showToast("Lyrics fetch cancelled.");
+      else {
+        showToast(`${result.providerName} could not fetch lyrics: ${error.message}`, "warning");
+        log.warning(`${result.providerName} lyric fetch failed: ${error.message}`);
+      }
+      return;
+    } finally {
+      onlineSearchBusy = false;
+      onlineOperation = "search";
+      onlineSearchAbortController = null;
+      renderOnlineSearch();
+    }
+  }
+  const text = onlineLyricsText(selectedResult);
   if (!text) {
-    showToast("This result has no lyrics to import.", "warning");
+    showToast("This source returned no lyrics that LyricSync can import.", "warning");
     return;
   }
-  if (timelineLines().length && !confirm("Replace the current lyrics and timeline with this online result?")) return;
-  if (result.title) project.metadata.title = result.title;
-  if (result.artist) project.metadata.artist = result.artist;
-  if (result.album) project.metadata.album = result.album;
+  if (selectedResult.title) project.metadata.title = selectedResult.title;
+  if (selectedResult.artist) project.metadata.artist = selectedResult.artist;
+  if (selectedResult.album) project.metadata.album = selectedResult.album;
   loadLyrics(
     text,
-    result.syncedLyrics ? "online-lrc" : "online-txt",
+    selectedResult.syncedLyrics || selectedResult.timedLines?.length ? "online-lrc" : "online-txt",
     createLyricsProvenance({
-      providerId: result.providerId,
-      providerName: result.providerName,
-      sourceUrl: result.sourceUrl || onlineSourceUrl(result.providerId),
-      resultKind: result.resultKind,
-      query: `${result.artist || ""} - ${result.title || ""}`.replace(/^ - | - $/gu, ""),
+      providerId: selectedResult.providerId,
+      providerName: selectedResult.providerName,
+      sourceUrl: selectedResult.sourceUrl || onlineSourceUrl(selectedResult.providerId),
+      attributionLabel: selectedResult.attribution?.label,
+      attributionUrl: selectedResult.attribution?.url,
+      resultKind: selectedResult.resultKind,
+      query: `${selectedResult.artist || ""} - ${selectedResult.title || ""}`.replace(/^ - | - $/gu, ""),
     }),
   );
   onlineResults = [];
   showToast(
-    result.syncedLyrics
-      ? `Timed lyrics imported from ${result.providerName || "the online source"}.`
-      : `Plain lyrics imported from ${result.providerName || "the online source"}. Review and timestamp them.`,
+    selectedResult.syncedLyrics || selectedResult.timedLines?.length
+      ? `Timed lyrics imported from ${selectedResult.providerName || "the online source"}.`
+      : `Plain lyrics imported from ${selectedResult.providerName || "the online source"}. Review and timestamp them.`,
   );
-  log.info(`Imported optional online lyrics for ${result.title || "selected result"}.`);
+  log.info(`Imported optional online lyrics for ${selectedResult.title || "selected result"}.`);
   render();
 }
 
+function onlineLyricsText(result) {
+  const synced = String(result?.syncedLyrics || "").trim();
+  if (result?.timedLines?.some((line) => line.words?.length)) return timedLinesToEnhancedLrc(result.timedLines);
+  if (synced.startsWith("<") && result?.timedLines?.length) return timedLinesToLrc(result.timedLines);
+  if (synced && !synced.startsWith("<")) return synced;
+  if (result?.timedLines?.length) return timedLinesToLrc(result.timedLines);
+  return String(result?.plainLyrics || "").trim();
+}
+
+function safeExternalUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    return url.protocol === "https:" ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
 function onlineSourceUrl(providerId) {
-  return providerId === "lrclib" ? "https://lrclib.net/" : providerId === "lyrics-ovh" ? "https://lyrics.ovh/" : "";
+  return (
+    {
+      lrclib: "https://lrclib.net/",
+      "lyrics-ovh": "https://lyrics.ovh/",
+      "lrc-red": "https://lrc.red/",
+      "better-lyrics": "https://betterlyrics.org/",
+      "lastwave-lyrics": "https://clashgram.org/",
+    }[providerId] || ""
+  );
 }
 
 function renderTimeline() {
@@ -685,7 +820,7 @@ function setTimestamp(line, value) {
     renderTimeline();
     return;
   }
-  line.startTime = seconds - lyricOffsetSeconds();
+  updateLineStart(line, seconds - lyricOffsetSeconds());
   line.manuallyCorrected = true;
   commitHistory();
   selectedId = line.id;
@@ -708,7 +843,7 @@ function stamp(line = timelineLines().find((item) => item.id === selectedId)) {
   const currentIndex = timelineLines().indexOf(line);
   const boundedTime = Math.min(time, audio.duration || time);
   if (!acceptsTimestamp(line, boundedTime)) return;
-  line.startTime = boundedTime - lyricOffsetSeconds();
+  updateLineStart(line, boundedTime - lyricOffsetSeconds());
   line.manuallyCorrected = true;
   commitHistory();
   selectedId = timelineLines()[currentIndex + 1]?.id || line.id;
@@ -727,11 +862,15 @@ function shiftSelected(direction) {
   const delta = direction * adjustmentSeconds();
   const nextTime = Math.max(0, effectiveLineTime(line) + delta);
   if (!acceptsTimestamp(line, nextTime)) return;
-  line.startTime = nextTime - lyricOffsetSeconds();
+  updateLineStart(line, nextTime - lyricOffsetSeconds());
   line.manuallyCorrected = true;
   commitHistory();
   log.info(`Adjusted line ${line.order + 1} by ${Math.round(delta * 1000)} ms`);
   render();
+}
+
+function updateLineStart(line, nextStartTime, previousStartTime = line.startTime) {
+  Object.assign(line, shiftLineWordsToStart(line, nextStartTime, previousStartTime));
 }
 
 function createInitialTiming() {
@@ -739,7 +878,13 @@ function createInitialTiming() {
     log.warning("Wait for the waveform and energy profile to finish loading.");
     return;
   }
-  project.timeline.lines = createEnergyInitialTimeline(timelineLines(), energyProfile, audio.duration);
+  const currentLines = timelineLines();
+  project.timeline.lines = createEnergyInitialTimeline(currentLines, energyProfile, audio.duration).map(
+    (line, index) => {
+      updateLineStart(line, line.startTime, currentLines[index].startTime);
+      return line;
+    },
+  );
   project.lyrics.lines = project.timeline.lines;
   alignmentResult = null;
   commitHistory();
@@ -767,15 +912,20 @@ function createAutomaticTiming() {
       },
     });
     alignmentResult = result;
-    project.timeline.lines = result.lines.map((line, index) => ({
-      ...timelineLines()[index],
-      startTime: line.startTime,
-      endTime: line.endTime,
-      confidence: line.confidence,
-      reviewRequired: line.reviewRequired,
-      reasons: line.reasons,
-      alignmentMethod: line.alignmentMethod,
-    }));
+    const currentLines = timelineLines();
+    project.timeline.lines = result.lines.map((line, index) => {
+      const merged = {
+        ...currentLines[index],
+        startTime: line.startTime,
+        endTime: line.endTime,
+        confidence: line.confidence,
+        reviewRequired: line.reviewRequired,
+        reasons: line.reasons,
+        alignmentMethod: line.alignmentMethod,
+      };
+      updateLineStart(merged, line.startTime, currentLines[index].startTime);
+      return merged;
+    });
     project.lyrics.lines = project.timeline.lines;
     commitHistory();
     selectedId = result.lines[0]?.id || null;
@@ -1192,6 +1342,26 @@ $("export-lrc").addEventListener("click", async () => {
   if (!result.canceled)
     log.info(result.path ? `LRC exported: ${result.path}` : `Exported ${count} timestamped line(s) as LRC.`);
 });
+$("export-enhanced-lrc").addEventListener("click", async () => {
+  updateMetadata();
+  const hasWordTiming = timelineLines().some(
+    (line) => Number.isFinite(line.startTime) && line.words?.some((word) => Number.isFinite(word.startTime)),
+  );
+  if (!hasWordTiming) {
+    showToast("This project has no imported word timings to export.", "warning");
+    return;
+  }
+  const result = await saveText(
+    exportEnhancedLrc(project),
+    `${safeName(project.metadata.title)}.enhanced.lrc`,
+    "text/plain;charset=utf-8",
+    [{ name: "Enhanced LRC lyrics", extensions: ["lrc"] }],
+  );
+  if (!result.canceled)
+    log.info(
+      result.path ? `Enhanced LRC exported: ${result.path}` : "Exported word-synchronized lyrics as enhanced LRC.",
+    );
+});
 $("open-project").addEventListener("click", async () => {
   const desktopFile = await openText([{ name: "LyricSync project", extensions: ["json"] }]);
   if (!desktopFile) {
@@ -1256,7 +1426,12 @@ $("open-settings").addEventListener("click", () => {
   $("online-search-setting").checked = settings.onlineSearchEnabled === true;
   $("source-lrclib").checked = settings.onlineSources.lrclib !== false;
   $("source-lyrics-ovh").checked = settings.onlineSources["lyrics-ovh"] !== false;
+  $("source-lrc-red").checked = settings.onlineSources["lrc-red"] !== false;
+  $("source-better-lyrics").checked = settings.onlineSources["better-lyrics"] !== false;
+  $("source-lastwave-lyrics").checked = settings.onlineSources["lastwave-lyrics"] !== false;
   $("source-web-search").checked = settings.onlineSources["web-search"] !== false;
+  $("online-contact-email").value = settings.onlineContactEmail || "";
+  $("better-lyrics-api-key").value = settings.betterLyricsApiKey || "";
   populateShortcutInputs();
   $("settings-dialog").showModal();
 });
@@ -1279,9 +1454,14 @@ $("save-settings").addEventListener("click", (event) => {
     textScale: $("text-scale-setting").value,
     reduceMotion: $("reduce-motion-setting").checked,
     onlineSearchEnabled: $("online-search-setting").checked,
+    onlineContactEmail: $("online-contact-email").value.trim(),
+    betterLyricsApiKey: $("better-lyrics-api-key").value.trim(),
     onlineSources: {
       lrclib: $("source-lrclib").checked,
       "lyrics-ovh": $("source-lyrics-ovh").checked,
+      "lrc-red": $("source-lrc-red").checked,
+      "better-lyrics": $("source-better-lyrics").checked,
+      "lastwave-lyrics": $("source-lastwave-lyrics").checked,
       "web-search": $("source-web-search").checked,
     },
     shortcuts,
@@ -1298,14 +1478,20 @@ $("reset-settings").addEventListener("click", () => {
     onlineSources: { ...DEFAULT_SETTINGS.onlineSources },
     shortcuts: { ...DEFAULT_SETTINGS.shortcuts },
   };
+  saveSettings(settings);
   $("theme-setting").value = settings.theme;
   $("waveform-color-setting").value = settings.waveformColor;
   $("text-scale-setting").value = settings.textScale;
   $("reduce-motion-setting").checked = false;
   $("online-search-setting").checked = false;
-  $("source-lrclib").checked = true;
-  $("source-lyrics-ovh").checked = true;
-  $("source-web-search").checked = true;
+  $("source-lrclib").checked = settings.onlineSources.lrclib;
+  $("source-lyrics-ovh").checked = settings.onlineSources["lyrics-ovh"];
+  $("source-lrc-red").checked = settings.onlineSources["lrc-red"];
+  $("source-better-lyrics").checked = settings.onlineSources["better-lyrics"];
+  $("source-lastwave-lyrics").checked = settings.onlineSources["lastwave-lyrics"];
+  $("source-web-search").checked = settings.onlineSources["web-search"];
+  $("online-contact-email").value = settings.onlineContactEmail;
+  $("better-lyrics-api-key").value = settings.betterLyricsApiKey;
   populateShortcutInputs();
   applySettings(settings);
   renderWaveform();

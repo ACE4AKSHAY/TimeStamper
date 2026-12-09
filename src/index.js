@@ -4,7 +4,7 @@
  */
 export { synchronize, ENGINE_VERSION, ENGINE_REGISTRY, listEngines } from "./engine.js";
 export { createProject, createLine, createLyricsProvenance, normalizeText } from "./domain.js";
-export { parseLyrics, linesToText } from "./lyrics.js";
+export { parseLyrics, linesToText, shiftLineWordsToStart } from "./lyrics.js";
 export { exportLrc, lrcToSeconds, secondsToLrc } from "./lrc.js";
 export { alignAutomatically, selectAutomaticRoute } from "./automatic-aligner.js";
 export { validateAlignmentRequest, validateAlignmentResult, validateFormDescriptor } from "./contracts/index.js";
@@ -14,6 +14,23 @@ export { buildEnginePlan, runAutoForm } from "./router/index.js";
 export { addWordTimings, interpolateWordTimings, tokenizeWords } from "./word-timing.js";
 export { exportEnhancedLrc } from "./enhanced-lrc.js";
 export { applyStructureAwareChecks } from "./structure-check.js";
+export {
+  BetterLyricsProvider,
+  LastWaveLyricsProvider,
+  LrcLibProvider,
+  LrcRedProvider,
+  LyricsOvhProvider,
+  OnlineLyricsProvider,
+  WebLyricsSearchProvider,
+  canUseOnlineSearch,
+  createOnlineProviders,
+  normalizeResult,
+  parseArtistTitle,
+  selectOnlineProviders,
+} from "./online/online-provider.js";
+export { OnlineLyricsCache } from "./online/online-cache.js";
+export { createOnlineSearchCacheKey, searchOnlineLyrics } from "./online/online-search.js";
+export { parseTimedLyrics, timedLinesToEnhancedLrc, timedLinesToLrc, timingLevel } from "./online/lyric-normalizer.js";
 export {
   alignCtcEmissions,
   createSeparatorFromPlugin,

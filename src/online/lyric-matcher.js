@@ -11,6 +11,9 @@ const VERSION_MARKERS = [
 
 const PROVIDER_RELIABILITY = Object.freeze({
   lrclib: 0.85,
+  "lrc-red": 0.8,
+  "better-lyrics": 0.8,
+  "lastwave-lyrics": 0.8,
   "lyrics-ovh": 0.55,
   "web-search": 0.35,
 });

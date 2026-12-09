@@ -25,6 +25,9 @@ export function exportLrc(project) {
     metadata.album && `[al:${metadata.album}]`,
     metadata.language && `[la:${metadata.language}]`,
   ].filter(Boolean);
+  const provenance = project.lyrics?.provenance;
+  if (provenance?.attributionLabel) header.push(`[by:${provenance.attributionLabel}]`);
+  if (provenance?.attributionUrl) header.push(`[re:${provenance.attributionUrl}]`);
   const lyricLines = [...timeline.lines]
     .filter((line) => Number.isFinite(line.startTime))
     .sort((a, b) => a.startTime - b.startTime || a.order - b.order)
