@@ -82,3 +82,31 @@ the unsung case.
   be over-reported; `gapVocalCost` and voicedness input modulate this.
 - Not promoted as the default engine; remains opt-in pending real-strata
   measurement per the pre-registered replacement rule.
+
+## Real-corpus measurement
+
+The engine was later measured on the owner's verified corpus of 17 unique
+songs and 951 manually timed lines, using the same protocol as
+`docs/e0-baseline.md`.
+
+| Engine | Macro MedAE (s) | Macro PCO@0.30 | Best song (s) | Worst song (s) |
+| --- | ---: | ---: | ---: | ---: |
+| text-weighted-boundary-dp | 7.98 | 3.99% | 2.58 | 16.22 |
+| gap-aware-boundary-dp | 8.99 | 4.11% | 1.19 | 18.03 |
+
+The synthetic result did not transfer. On the fixture the gap-aware engine
+scored 0.000 s MedAE and 100% within 0.25 s; on real songs it is 8.99 s MedAE
+and 4.11% within 0.30 s. The gap model does produce the best single-song
+result of any engine (1.19 s), which is consistent with its design intent:
+it is the only engine that can leave an instrumental intro unassigned.
+
+Its overall MedAE is worse than `text-weighted-boundary-dp`, and its PCO is
+close to it, so it is not promoted to the default. The reason is now
+measurable rather than assumed: explicit gap and skip states fix *where* the
+unsung regions are, but they cannot decide *which words* were sung at each
+onset. That missing evidence is the same limitation that bounds every other
+engine in the table, and no rearrangement of acoustic features can supply it.
+
+This is the clearest evidence in the project that synthetic fixtures
+overstate real accuracy by more than an order of magnitude, and it is the
+reason the published baseline is measured on real songs only.

@@ -22,6 +22,41 @@ benchmarks/private/verified-cases/
 `reference.json` must contain `verified: true` (or an equivalent explicit
 verification field) and a monotonic `startTimes` array with one entry per lyric
 line. The audio and lyric files remain local; only metadata and metrics should
-be written to generated output. No public dataset or model is selected by this
-repository. Choose one only after checking its license and agreeing on the
-measurement protocol.
+be written to generated output.
+
+## Public corpus
+
+One public dataset is selected and checked: **JamendoLyrics MultiLang**
+(revision `de188c96`), fetched by `npm run fetch-jamendolyrics`. Each song
+carries its own Creative Commons licence, the annotations are MIT licensed, and
+the audio stays on the local disk and is excluded from Git. The licence
+review and the rejected alternatives are recorded in `research/datasets.md`.
+
+The corpus uses the same case layout as above, so the same harness scores it:
+
+```powershell
+npm run build-verified-manifest research/corpora/jamendolyrics benchmarks/private/jamendolyrics-manifest.json
+npm run evaluate-real research/corpora/jamendolyrics benchmarks/private/jamendolyrics-evaluation.json
+npm run report-e0-baseline benchmarks/private/jamendolyrics-evaluation.json benchmarks/private/jamendolyrics-manifest.json docs/jamendolyrics-baseline.md
+```
+
+The word-timing stage is measured separately, because it runs after an
+alignment has already placed each line: `npm run experiment-word-timing`,
+documented in `benchmarks/WORD_TIMING_EXPERIMENT.md`.
+
+Triage is measured separately too, because it asks a different question — not
+how accurate the placement is, but whether the error can be localised to the
+lines that need a human:
+
+```powershell
+npm run experiment-abstention benchmarks/private/jamendolyrics-evaluation.json benchmarks/private/jamendolyrics-manifest.json benchmarks/private/abstention-analysis.json
+npm run experiment-shift-triage benchmarks/private/jamendolyrics-evaluation.json benchmarks/private/jamendolyrics-manifest.json benchmarks/private/shift-triage-analysis.json
+```
+
+Both are documented in `benchmarks/ABSTENTION_TRIAGE_EXPERIMENT.md`. The
+result is a negative one, and it is the reason per-line abstention is not
+shipped on the current confidence values.
+
+Any further dataset must be checked for licence and access terms before use,
+and a published result must state the exact dataset version, split, unit,
+metric and licence condition.

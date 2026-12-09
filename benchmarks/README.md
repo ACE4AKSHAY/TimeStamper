@@ -52,6 +52,8 @@
 - [`TEXT_UNIT_EXPERIMENT.md`](./TEXT_UNIT_EXPERIMENT.md) — Experiment 25, Unicode grapheme versus codepoint duration priors.
 - [`GAP_AWARE_EXPERIMENT.md`](./GAP_AWARE_EXPERIMENT.md) — Experiment 33, gap/skip-state Boundary-DP for intros, breaks, and unsung lines.
 - [`MULTISCALE_DTW_EXPERIMENT.md`](./MULTISCALE_DTW_EXPERIMENT.md) — Experiment 34, coarse-to-fine corridor DTW for alternate recordings.
+- [`WORD_TIMING_EXPERIMENT.md`](./WORD_TIMING_EXPERIMENT.md) — Experiment 35, intra-line word-timing allocation measured on 21,580 real annotated words.
+- [`ABSTENTION_TRIAGE_EXPERIMENT.md`](./ABSTENTION_TRIAGE_EXPERIMENT.md) — Experiment 36, whether any per-line signal can find the lines that need a human, and why it cannot yet.
 - [`DTW_MEMORY_EXPERIMENT.md`](./DTW_MEMORY_EXPERIMENT.md) — Experiment 26, rolling-cost constrained DTW memory optimization.
 - [`OFFLINE_PIPELINE_SMOKE.md`](./OFFLINE_PIPELINE_SMOKE.md) — Decoder-to-features-to-alignment end-to-end smoke path using generated WAV bytes.
 - [`SMOKE_TEST.md`](./SMOKE_TEST.md) — one-command offline product smoke test covering the core contracts.

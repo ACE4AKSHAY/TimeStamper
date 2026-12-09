@@ -127,14 +127,7 @@ offset hints. The router consumes these only when a caller explicitly passes
 `parameters.learningHints`; it never uploads data or silently changes defaults.
 See [`phases.md`](phases.md) and [`correction-learning.md`](correction-learning.md).
 
-## 8. Evidence gate — next work after code completion
-
-The remaining work is real-data validation: independently verify local audio/LRC
-pairs, run the private evaluator, and compare line-level error and review rates.
-Synthetic tests prove deterministic code behavior only; they do not prove song
-accuracy.
-
-## 7. Recreate the engine from scratch
+## 8. Recreate the engine from scratch
 
 Start with the stable facade:
 
@@ -157,3 +150,51 @@ const output = exportLrc({
 
 The complete data-flow diagram and module map are in
 [`architecture.md`](architecture.md).
+
+## 9. Evidence gate — current results and next work
+
+Real-data evaluation is now available for both a local verified corpus and the
+public JamendoLyrics corpus. The results below show what is measured and where
+the alignment objective still falls short. Synthetic tests prove deterministic
+code behavior only; they do not prove song accuracy.
+
+What the gate now has:
+
+- **A licensed public corpus.** JamendoLyrics MultiLang, 79 songs, 3,383
+  lines, revision `de188c96`, downloaded to `research/corpora/jamendolyrics`.
+  Every song carries its own Creative Commons licence, the audio is excluded
+  from Git, and the licence review is recorded in `research/datasets.md`. It is
+  scored with the same harness and metric code as the private corpus, so the
+  two are directly comparable.
+- **A measured word-timing stage.** The intra-line word split is scored
+  against 21,580 real annotated word timings in
+  [`benchmarks/WORD_TIMING_EXPERIMENT.md`](../benchmarks/WORD_TIMING_EXPERIMENT.md).
+  The shipped grapheme-weighted allocation stays: it is tied-best against a
+  syllable-count allocation and beats an equal split by nine points.
+- **Coverage and abstention counted.** The evaluator now records refusals,
+  skipped lines, lines flagged for review and per-line confidence, so the
+  confidence value can be checked for calibration instead of being asserted.
+- **A measured answer on triage.** Experiment 36 measures whether the error can
+  be localised to the lines that need a human, and shows that the current
+  signals cannot do it. That closes a question rather than a feature, and it
+  is the reason the honest product statement stays "estimates you must
+  review".
+
+What the gate still lacks:
+
+- **The human noise floor.** The private corpus has a single annotator and the
+  public corpus's line timings are generated from its own word annotations.
+  Until a second annotator exists, no threshold that depends on the noise
+  floor is actionable.
+- **Indic coverage.** Every open source checked publishes no Indic singing
+  alignment benchmark, so the owner's own material is the only source of it.
+- **Per-line abstention.** The engines still export a timestamp for every line,
+  so a reviewer cannot be handed only the lines that need attention. This one
+  has now been measured rather than assumed, and the measurement is negative:
+  the engine-reported confidence separates the badly placed lines from the
+  correctly placed ones at a lift of 0.97–1.06 on both corpora, and
+  cross-engine disagreement reaches only 1.09–1.18 at coverage levels that
+  make it useless. The engines share one text-agnostic feature set, so they
+  fail together. Abstention has to be built on the reference-assisted path,
+  where the per-line DTW cost is a real signal. See
+  [`benchmarks/ABSTENTION_TRIAGE_EXPERIMENT.md`](../benchmarks/ABSTENTION_TRIAGE_EXPERIMENT.md).

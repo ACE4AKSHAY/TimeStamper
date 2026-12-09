@@ -60,11 +60,21 @@ clamps the result back to monotonic order and records that learning was used.
 This is calibration support, not machine learning and not a replacement for
 verified real-song evaluation.
 
-## Remaining evidence gate
+## Accuracy gate and remaining work
 
-All code phases are complete for the current offline-first scope. The remaining
-work is evidence, not missing plumbing: run the real evaluator on independently
-verified songs (including multiple languages, normal vocal tracks, covers/live
-recordings, mixes and instrumentals), compare MAE and review rates, then decide
-which engine defaults deserve promotion. No public dataset, model, license, or
-network service has been selected by this repository.
+The editor, reusable engine interface, experimental aligners, and optional
+online lyric sources are implemented. The project's main accuracy objective is
+not complete: the measured text-agnostic engines still place many lines at the
+wrong moment, so their output must remain an estimate for review. The next
+algorithm milestone needs evidence that adds information the current acoustic
+heuristics do not contain, especially independent alternate recordings for the
+reference-assisted path. Do not promote an engine based only on synthetic
+fixtures or these aggregate results.
+
+JamendoLyrics MultiLang has been selected and licence-checked. Its 79 songs
+carry per-track Creative Commons terms and are measured with the same harness
+as the owner's private corpus. It is a useful reference, not a replacement for
+the owner's material, and it adds no Indic coverage. No alignment model or
+remote alignment service is selected. Online lyric retrieval is a separate,
+optional feature documented in [`online-sources.md`](online-sources.md); it
+does not make the offline alignment engine depend on a network connection.

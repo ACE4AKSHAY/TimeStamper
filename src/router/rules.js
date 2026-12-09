@@ -1,6 +1,6 @@
 const ENGINE_COSTS = {
   "retime-lrc": 40,
-  "vocal-gated-boundary-dp": 140,
+  "vocal-gated-boundary-dp": 2800,
   "silence-aware-boundary-dp": 180,
   "text-weighted-boundary-dp": 160,
   "adaptive-boundary-dp": 110,
@@ -38,9 +38,9 @@ export function buildEnginePlan(form, options = {}) {
     entries.push({ engine: "retime-lrc", reason: "timed lyrics can be retimed to this recording" });
     entries.push({ engine: "vocal-gated-boundary-dp", reason: "independent vocal-gated cross-check" });
   } else if (form.vocalCoverage !== null && form.vocalCoverage >= 0.2) {
-    entries.push({ engine: "vocal-gated-boundary-dp", reason: "vocal coverage proxy is sufficient" });
-    entries.push({ engine: "silence-aware-boundary-dp", reason: "pause-aware cross-check" });
     entries.push({ engine: "text-weighted-boundary-dp", reason: "text-length prior, Unicode-safe" });
+    entries.push({ engine: "adaptive-boundary-dp", reason: "adaptive duration/onset cross-check" });
+    entries.push({ engine: "silence-aware-boundary-dp", reason: "pause-aware cross-check" });
   } else {
     entries.push({
       engine: "energy-baseline",
